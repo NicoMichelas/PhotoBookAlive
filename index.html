@@ -190,8 +190,10 @@ body:not(.viewer) #pages.parch{touch-action:none;align-items:safe center}#pages.
 body.film #msel{height:78px!important;overflow-y:auto}
 #tguide{position:absolute;top:0;bottom:0;width:2px;background:#2ecc71;z-index:6;pointer-events:none}
 #cv{transform-origin:center}
+#tracks:not(.selecting) .bar{touch-action:pan-x pan-y;-webkit-user-select:none;user-select:none}#tl{overflow:auto;touch-action:pan-x pan-y}
+#tracks .bar .grip{display:none}#tracks .bar.on .grip{display:block}#tracks .bar.held{outline:3px solid #fff;opacity:1}
 </style></head><body>
-<div id="top"><header><b>V16</b><button id="mode"><span>📖</span>Album</button><button id="undo"><span>↶</span>Annuler</button><button id="redo"><span>↷</span>Rétablir</button><button id="save"><span>💾</span>Sauver</button><button id="open"><span>📂</span>Ouvrir</button><button id="prt"><span>📕</span>PDF</button><button id="cfg"><span>⚙</span>Réglages</button><button id="share"><span>🌐</span>Partager</button></header>
+<div id="top"><header><b>V17</b><button id="mode"><span>📖</span>Album</button><button id="undo"><span>↶</span>Annuler</button><button id="redo"><span>↷</span>Rétablir</button><button id="save"><span>💾</span>Sauver</button><button id="open"><span>📂</span>Ouvrir</button><button id="prt"><span>📕</span>PDF</button><button id="cfg"><span>⚙</span>Réglages</button><button id="share"><span>🌐</span>Partager</button><button id="help"><span>ⓘ</span>Aide</button></header>
 <div id="tabs"><button id="t-ins"><span>➕</span>Insérer</button><button id="lbtn"><span>🗇</span>Calques</button><button id="t-page"><span>📄</span>Page</button><button id="t-mod"><span>✏️</span>Modifier</button><button id="film"><span>🎬</span>Montage</button></div>
 <div id="dock">
 <div id="p-ins" class="row"><button id="imp"><span>🖼</span>Photos / vidéos</button><button id="txtb"><span>🔤</span>Texte</button></div>
@@ -229,7 +231,7 @@ Taille <input id="esize" type="range" min="10" max="200" value="50">Tolérance <
 <div id="ebox"><canvas id="ec"></canvas></div><div id="brush" hidden></div>
 <div class="row"><button id="eauto">✨ Fond automatique</button><button id="eundo">↶ Retour</button><button id="ereset">⟲ Original</button><button class="main" id="eok">✓ Appliquer</button><button id="eno">Annuler</button></div><div id="emsg"></div></div>
 <script>
-const SOURCE="<!DOCTYPE html>"+document.documentElement.outerHTML;
+const SOURCE=window.ALBUM?'':"<!DOCTYPE html>"+document.documentElement.outerHTML;
 const $=id=>document.getElementById(id), M=10;let PPS=30;
 const grid=(c,r)=>Array.from({length:c*r},(_,i)=>[i%c/c,Math.floor(i/c)/r,1/c,1/r]);
 const L={'1 photo':grid(1,1),'2 photos':grid(1,2),'4 photos':grid(2,2),'6 photos':grid(2,3),'8 photos':grid(2,4),'1 grande + 2':[[0,0,1,.65],[0,.65,.5,.35],[.5,.65,.5,.35]]};
@@ -629,9 +631,16 @@ $('eauto').onclick=async()=>{
 function copy(){const i=find(sel);if(i)clipboard={...i}}
 function paste(){if(!clipboard)return;snap();const c={...clipboard,id:uid++,x:clipboard.x+.04,y:clipboard.y+.04};pages[cp].push(c);sel=c.id;mode='frame';render()}
 const own=async f=>new File([await f.arrayBuffer()],f.name,{type:f.type});
+/* partie de la page visible à l'écran : centre et taille, en fraction de la zone */
+function visibleZone(){
+ const a=$('pages').querySelector('.area')?.getBoundingClientRect(),v=$('pages').getBoundingClientRect();
+ if(!a?.width||!v.width)return{x:.5,y:.5,w:1,h:1};
+ const l=Math.max(v.left,a.left),r=Math.min(v.right,a.right),t_=Math.max(v.top,a.top),b=Math.min(v.bottom,a.bottom);
+ return{x:((l+r)/2-a.left)/a.width,y:((t_+b)/2-a.top)/a.height,w:Math.max(.02,(r-l)/a.width),h:Math.max(.02,(b-t_)/a.height)};
+}
 async function addFiles(files){
  try{files=await Promise.all([...files].map(own))}catch(e){return fail('Lecture impossible, télécharge d’abord le fichier sur le téléphone',e)}
- snap();for(const f of files){if(!/^(image|video)\//.test(f.type))continue;const big=mset.book==='parch';const p=pages[cp];let i=p.find(i=>i.t!=='text'&&!i.src);if(!i){const k=p.length%6;i=big?item([.02+k*.05,.05+k*.05,Math.min(.9,180/PW()),Math.min(.9,180/H())]):item([.08+k*.07,.08+k*.07,.8,.6]);p.push(i)}await load(i,f);if(i.src)shape(i)}render();
+ snap();for(const f of files){if(!/^(image|video)\//.test(f.type))continue;const big=mset.book==='parch',zone=visibleZone();const p=pages[cp];let i=p.find(i=>i.t!=='text'&&!i.src);if(!i){const k=p.length%6;const w=Math.min(big?180/(PW()-2*M):.8,zone.w*.7),h=Math.min(big?180/(H()-2*M):.6,zone.h*.7),put=(c,size,free)=>Math.max(0,Math.min(1-size,c-size/2+(k-2)*free*.04));i=item([put(zone.x,w,zone.w),put(zone.y,h,zone.h),w,h]);p.push(i)}await load(i,f);if(i.src)shape(i)}render();
 }
 
 document.onpaste=e=>{const f=[...e.clipboardData.files];if(f.length){e.preventDefault();addFiles(f)}else if(!e.target.matches('input'))paste()};
@@ -874,7 +883,7 @@ function prop(c,n,d,at=t){
  const a=k.findLast(q=>q.s<=at)||k[0],b=k.find(q=>q.s>at)||k.at(-1);if(a===b||b.s===a.s)return a[n];
  let u=Math.max(0,Math.min(1,(at-a.s)/(b.s-a.s)));u=u*u*(3-2*u);return a[n]+(b[n]-a[n])*u;
 }
-const axes=c=>c.k==='sheet'?['dx','dy']:camMode()&&c.anchor?['ax','ay']:c.t?['x','y']:['dx','dy'];
+const axes=c=>c.k==='sheet'?(c.float?['x','y']:['dx','dy']):camMode()&&c.anchor?['ax','ay']:c.t?['x','y']:['dx','dy'];
 const DEF={dx:0,dy:0,x:.5,y:.3,ax:.5,ay:.5};
 function keyAt(c,at){
  let q=c.keys?.find(k=>Math.abs(k.s-at)<.15);if(q)return q;const[x,y]=axes(c);
@@ -893,6 +902,8 @@ function drawScene(v,s,ph){
   const on=c.auto||active(c);
   if(c.k==='sheet'){
    const i=find(c.ref);if(!i||(!on&&!c.keep))continue;if(mset.reveal&&c.auto){const at=revealAt(i);if(at===null||t<at-.6)continue}
+   if(c.float){const[bw,bh]=size(i,W*.4,Hh*.4),q=prop(c,'z',1),x=prop(c,'x',.5)*W,y=prop(c,'y',.5)*Hh,vd=i.vid&&sheetOn.has('c'+c.id)?{id:'c'+c.id,ref:i.id,k:'media',s:-1,d:1e9,op:c.op,fx:c.fx}:null;
+    g.save();g.setTransform(1,0,0,1,0,0);shot(vd,i,x,y,bw*q,bh*q,i.rot+prop(c,'rot',0),(c.auto||!on?1:env(c))*(vd?1:c.op));hitT(c,x,y,bw*q,bh*q);g.restore();continue}
    const z=prop(c,'z',1),w=i.w*aw*z,h=i.h*ah*z,cx=mx+(i.x+i.w/2)*aw+prop(c,'dx',0)*SW,cy=my+(i.y+i.h/2)*ah+prop(c,'dy',0)*ph,rot=i.rot+prop(c,'rot',0);
    const vid=i.vid&&sheetOn.has('c'+c.id)?{id:'c'+c.id,ref:i.id,k:'media',s:-1,d:1e9,op:c.op,fx:c.fx}:null;
    const alpha=(c.auto||c===msel?.c&&!playing?1:on?env(c):1)*(vid?1:c.op);
@@ -905,19 +916,31 @@ function drawScene(v,s,ph){
  }
  g.restore();
 }
+const anchored=c=>c.k==='sheet'?!c.float:!!c.anchor;
+const natural=c=>{const m=c.ref||c.own?media(c):null;return m?.vid?Math.max(.3,((m.tend??m.vd)-(c.trim||0))/(c.speed||1)):4};
 function setAnchor(c,on){
  const v=camAt(),s=fitS()*v.z,ph=SW*H()/PW(),W=cv.width,Hh=cv.height;snap();
- if(on){c.ax=v.x+(prop(c,'x',.5)-.5)*W/(SW*s);c.ay=v.y+(prop(c,'y',.3)-.5)*Hh/(ph*s);c.az=1/s}
- else{c.x=.5+((c.ax??.5)-v.x)*SW*s/W;c.y=.5+((c.ay??.5)-v.y)*ph*s/Hh;c.z=(c.z??1)*s*(c.az||1/s)}
- c.anchor=on;delete c.keys;
+ const z0=prop(c,'z',1),rot=prop(c,'rot',0);
+ if(c.k==='sheet'){
+  const i=find(c.ref),aw=SW*(PW()-2*M)/PW(),ah=ph*(H()-2*M)/H(),w0=i.w*aw,bx=SW*M/PW()+(i.x+i.w/2)*aw,by=ph*M/H()+(i.y+i.h/2)*ah,bw=size(i,W*.4,Hh*.4)[0];
+  if(!on){c.x=.5+(bx+prop(c,'dx',0)*SW-v.x*SW)*s/W;c.y=.5+(by+prop(c,'dy',0)*ph-v.y*ph)*s/Hh;c.z=w0*z0*s/bw}
+  else{c.dx=(v.x*SW+((c.x??.5)-.5)*W/s-bx)/SW;c.dy=(v.y*ph+((c.y??.5)-.5)*Hh/s-by)/ph;c.z=bw*z0/(s*w0)}
+  c.float=!on;
+ }else{
+  if(on){c.ax=v.x+(prop(c,'x',.5)-.5)*W/(SW*s);c.ay=v.y+(prop(c,'y',.3)-.5)*Hh/(ph*s);c.az=1/s;c.z=z0}
+  else{c.x=.5+((c.ax??.5)-v.x)*SW*s/W;c.y=.5+((c.ay??.5)-v.y)*ph*s/Hh;c.z=z0*s*(c.az||1/s)}
+  c.anchor=on;
+ }
+ c.rot=rot;delete c.keys;
 }
+function setPermanent(c,on){snap();c.auto=on;if(!on){c.s=Math.min(t,Math.max(0,total()-.5));c.d=natural(c)}}
 function clipSettings(){
  const c=msel?.c,{p,b}=popup('Réglages du clip');
  if(!c||!clips.includes(c)||c.k==='cam'){el('span','',p).textContent='Touche d’abord un fichier ou un titre.';b('OK',()=>p.hidden=true,'main');return}
  const m=c.k==='text'||c.k==='audio'?null:media(c);
  const tog=(label,get,set)=>{const x=b((get()?'☑ ':'☐ ')+label,()=>{snap();set(!get());x.textContent=(get()?'☑ ':'☐ ')+label;timeline()})};
- if(c.k==='sheet'){tog('Affiché en permanence (automatique)',()=>!!c.auto,v=>c.auto=v);tog('Visible hors de sa durée',()=>!!c.keep,v=>c.keep=v)}
- else if(c.t&&camMode()&&c.k!=='audio')tog('Ancré au fond (suit la caméra)',()=>!!c.anchor,v=>setAnchor(c,v));
+ if(c.k==='sheet'){const x=b((c.auto?'☑':'☐')+' Affiché en permanence',()=>{setPermanent(c,!c.auto);x.textContent=(c.auto?'☑':'☐')+' Affiché en permanence';timeline()});tog('Visible hors de sa durée',()=>!!c.keep,v=>c.keep=v)}
+ if(camMode()&&c.t&&c.k!=='audio'){const x=b('',()=>{setAnchor(c,!anchored(c));say();timeline()}),say=()=>x.textContent=anchored(c)?'📌 Ancré au fond':'🎥 Ancré à la caméra';say()}
  if(c.k!=='audio'){tog('Manipuler à l’écran (doigts et encoches)',()=>c.hand!==false,v=>c.hand=v);tog('Voir ses clés',()=>!c.noKeys,v=>c.noKeys=!v)}
  if(c.keys?.length)b('🗑 Effacer toutes ses clés',()=>{snap();delete c.keys;p.hidden=true;timeline()});
  if(c.k==='text')b('Aa Texte',()=>clipText(c));if(m?.vid)b('🎬 Réglages vidéo',()=>videoPop(c.ref,c.own));
@@ -975,6 +998,10 @@ function stick(c,s0,d,only){
  guideT(mark);return out;
 }
 function guideT(v){let z=$('tguide');if(!z){z=el('div','',$('inner'));z.id='tguide'}z.hidden=v===null;if(v!==null)z.style.left=22+v*PPS+'px'}
+let holding=false;
+$('tl').addEventListener('touchmove',e=>{if(holding)e.preventDefault()},{passive:false});
+for(const ev of['pointerup','pointercancel'])addEventListener(ev,()=>{holding=false;document.querySelectorAll('.bar.held').forEach(x=>x.classList.remove('held'))},true);
+$('tl').addEventListener('contextmenu',e=>e.preventDefault());
 function bar(c){
  const au=c.k==='audio',m=c.k==='text'||c.k==='cam'||au?null:media(c),b=el('div','bar'+(msel?.c===c?' on':''));b.dataset.id=c.id;
  const set=()=>{b.style.left=c.s*PPS-(c.k==='cam'?11:0)+'px';b.style.width=(c.k==='cam'?22:c.d*PPS)+'px'};set();
@@ -989,13 +1016,14 @@ function bar(c){
  const grip=el('div','grip',b);
  const select=()=>{msel={c};for(const x of $('tracks').querySelectorAll('.bar'))x.classList.toggle('on',x===b);panel();if(!playing)draw()};
  b.onpointerdown=e=>{
-  select();b.setPointerCapture(e.pointerId);const x=e.clientX,y=e.clientY;let dx=0,dy=0;
+  const x=e.clientX,y=e.clientY;
+  const begin=()=>{select();try{b.setPointerCapture(e.pointerId)}catch(_){}let dx=0,dy=0;
   b.onpointermove=v=>{dx=v.clientX-x;dy=v.clientY-y;if(Math.hypot(dx,dy)>=6)dx=(stick(c,Math.max(0,c.s+dx/PPS),c.d)-c.s)*PPS;b.style.transform='translate('+dx+'px,'+dy+'px)';b.style.zIndex=5};
   b.onpointerup=b.onpointercancel=ev=>{
    b.onpointermove=b.onpointerup=b.onpointercancel=null;b.style.transform='';guideT(null);
    if(c.k==='cam'&&(ev.type==='pointercancel'||Math.hypot(dx,dy)<6)){freeView=null;seek(c.s);return}
    if(ev.type==='pointercancel'||Math.hypot(dx,dy)<6){seek(Math.max(0,c.s+(x-b.getBoundingClientRect().left)/PPS));return}
-   snap();const s0=c.s;c.auto=false;setTimeout(()=>{if(c.keys&&c.s!==s0){for(const q of c.keys)q.s+=c.s-s0;timeline()}},0);
+   snap();const s0=c.s;if(c.auto&&c.k==='sheet')c.d=natural(c);c.auto=false;setTimeout(()=>{if(c.keys&&c.s!==s0){for(const q of c.keys)q.s+=c.s-s0;timeline()}},0);
    const hitLane=[...$('tracks').querySelectorAll('.lane[data-n]')].find(l=>{const r=l.getBoundingClientRect();return ev.clientY>=r.top&&ev.clientY<=r.bottom});
    const to=hitLane&&tk[+hitLane.dataset.n].audio===au&&!!tk[+hitLane.dataset.n].cam===(c.k==='cam')?+hitLane.dataset.n:c.t,s=Math.max(0,c.s+dx/PPS);
    if(to===0&&magnet){
@@ -1005,8 +1033,15 @@ function bar(c){
    }else{c.t=to;c.s=s;c.xf=0}
    timeline();
   };
+  };
+  if(e.pointerType==='mouse')return begin();
+  let timer=setTimeout(()=>{timer=0;holding=true;b.classList.add('held');begin()},350);
+  const drop=()=>{clearTimeout(timer);timer=0;b.onpointermove=b.onpointerup=b.onpointercancel=null};
+  b.onpointermove=v=>{if(Math.hypot(v.clientX-x,v.clientY-y)>8)drop()};
+  b.onpointercancel=drop;
+  b.onpointerup=()=>{drop();select();if(c.k==='cam'){freeView=null;seek(c.s)}else seek(Math.max(0,c.s+(x-b.getBoundingClientRect().left)/PPS))};
  };
- grip.onpointerdown=e=>{select();c.auto=false;let raw=null;drag(e,grip,dx=>{raw??=c.d;raw=Math.max(.5,raw+dx/PPS);c.d=Math.max(.5,stick(c,c.s+raw,0,[0])-c.s);const len=au?sounds[c.snd].dur:m?.vd;if(len)c.d=Math.min(c.d,(len-c.trim)/c.speed);set()});const up=grip.onpointerup;grip.onpointerup=grip.onpointercancel=()=>{up();guideT(null);timeline()}};
+ grip.onpointerdown=e=>{e.stopPropagation();select();if(c.auto&&c.k==='sheet'){c.d=natural(c);set()}c.auto=false;let raw=null;drag(e,grip,dx=>{raw??=c.d;raw=Math.max(.5,raw+dx/PPS);c.d=Math.max(.5,stick(c,c.s+raw,0,[0])-c.s);const len=au?sounds[c.snd].dur:m?.vd;if(len)c.d=Math.min(c.d,(len-c.trim)/c.speed);set()});const up=grip.onpointerup;grip.onpointerup=grip.onpointercancel=()=>{up();guideT(null);timeline()}};
  return b;
 }
 const MS=new Set();let selMode=false;
@@ -1066,6 +1101,7 @@ function panel(){
  btn('◢◣','Fondus',()=>fadePop(c));
  if(c.k==='text')btn('🔤','Aa Texte',()=>clipText(c));
  btn('⚙','Réglages',clipSettings);
+ if(camMode()&&c.t&&!au)btn(anchored(c)?'📌':'🎥',anchored(c)?'Fond':'Caméra',()=>{setAnchor(c,!anchored(c));timeline()});
  const choice=(opts,val,fn)=>{const x=el('select','',row);opts.forEach(o=>x.add(new Option(o[1],o[0])));x.value=val;x.onchange=()=>{snap();fn(x.value);draw()}};
  if(m)choice([['','Couleurs d’origine'],['grayscale(1)','Noir et blanc'],['sepia(.8)','Sépia']],c.fx||'',v=>c.fx=v);
  if(!c.t)choice([['fade','Fondu'],['zoom','Zoom caméra'],['slide','Glissement'],['cut','Coupe']],c.tr,v=>c.tr=v);
@@ -1210,7 +1246,7 @@ function tweak(dx,dy,sc,rot){
  if(c.k==='cam'){const s=fitS()*camAt().z;c.x+=dx*k/s/SW;c.y+=dy*k/s/(SW*H()/PW());return}
  if(msel.cap){c.vx=(c.vx??.5)+dx*k/cv.width;c.vy=(c.vy??.9)+dy*k/cv.height;c.cz=Math.max(.2,Math.min(8,(c.cz??1)*sc));c.crot=(c.crot||0)+rot;return}
  if(c.hand===false)return;
- const[x,y]=axes(c),sheet=x==='ax'||c.k==='sheet'&&camMode(),s=fitS()*camAt().z,ux=sheet?1/(SW*s):1/cv.width,uy=sheet?1/(SW*H()/PW()*s):1/cv.height,T=c.keys?.length?keyAt(c,t):c;
+ const[x,y]=axes(c),sheet=x==='ax'||c.k==='sheet'&&camMode()&&!c.float,s=fitS()*camAt().z,ux=sheet?1/(SW*s):1/cv.width,uy=sheet?1/(SW*H()/PW()*s):1/cv.height,T=c.keys?.length?keyAt(c,t):c;
  T[x]=prop(c,x,DEF[x])+dx*k*ux;T[y]=prop(c,y,DEF[y])+dy*k*uy;T.z=Math.max(.05,Math.min(40,prop(c,'z',1)*sc));T.rot=prop(c,'rot',0)+rot;
 }
 let lastTap={c:null,at:0},cz={x:0,y:0,s:1};
@@ -1271,7 +1307,7 @@ function itemBox(i){const aw=PW()-2*M,ah=H()-2*M;return{x:(M+(i.x+i.w/2)*aw)/PW(
 function inView(i,v,m=.3){const bx=itemBox(i),s=fitS()*v.z,ph=SW*H()/PW(),dx=(bx.x-v.x)*SW*s/cv.width,dy=(bx.y-v.y)*ph*s/cv.height;return Math.abs(dx)<m&&Math.abs(dy)<m&&bx.w*SW*s>cv.width*.15}
 /* quelle vidéo la caméra regarde-t-elle à l'instant q, et depuis quand */
 function camVideo(q,l=camClips()){
- const framed=(i,x)=>{if(clips.some(c=>c.k==='sheet'&&c.ref===i.id&&!c.auto))return false;const v=camPos(l,x);if(v.z<=1.3||!inView(i,v,.05))return false;const bx=itemBox(i),f=fitS()*v.z;return Math.max(bx.w*SW*f/cv.width,bx.h*SW*H()/PW()*f/cv.height)>.6};
+ const framed=(i,x)=>{if(clips.some(c=>c.k==='sheet'&&c.ref===i.id&&(!c.auto||c.float)))return false;const v=camPos(l,x);if(v.z<=1.3||!inView(i,v,.05))return false;const bx=itemBox(i),f=fitS()*v.z;return Math.max(bx.w*SW*f/cv.width,bx.h*SW*H()/PW()*f/cv.height)>.6};
  const i=l.length&&pages[cp].find(i=>i.vid&&framed(i,q));if(!i)return null;
  let a=q;while(a>0&&framed(i,a-.1))a-=.1;return{i,start:Math.max(0,a)};
 }
@@ -1279,7 +1315,7 @@ function revealAt(i){const l=camClips();const k=l.find(c=>c.z>1.3&&inView(i,c));
 let sheetOn=new Set();
 function sheetVideos(){
  if(thumbing)return;const on=new Set(),auto=camVideo(t),list=[];
- for(const c of clips){if(c.k!=='sheet')continue;const i=find(c.ref);if(!i?.vid)continue;if(c.auto){if(auto?.i===i)list.push({c,i,start:auto.start})}else if(active(c))list.push({c,i,start:c.s})}
+ for(const c of clips){if(c.k!=='sheet')continue;const i=find(c.ref);if(!i?.vid)continue;if(c.auto&&!c.float){if(auto?.i===i)list.push({c,i,start:auto.start})}else if(active(c))list.push({c,i,start:c.s})}
  for(const{c,i,start}of list){const trim=c.trim||0,tend=i.tend??i.vd,want=trim+(t-start)*(c.speed||1),id='c'+c.id;
   if(want<tend-.05){on.add(id);const e=node({id,ref:i.id,k:'media'});
    if(!e.seeking&&Math.abs(e.currentTime-want)>(playing&&!jump?.8:.05))e.currentTime=want;
@@ -1423,14 +1459,33 @@ function setTab(x){
 }
 for(const [id,k] of [['t-ins','ins'],['t-page','page'],['t-mod','mod'],['film','mon']])$(id).onclick=()=>setTab(k);
 /* Fichiers */
-const asData=async src=>{if(!src?.startsWith('blob:'))return src;const b=BLOBS.get(src);if(!b)throw new Error('média introuvable, réimporte-le');return read(b)};
+function dataToBlob(src){
+ const at=src.indexOf(','),type=src.slice(5,at).split(';')[0],parts=[];
+ for(let n=at+1;n<src.length;n+=1048576){const bin=atob(src.slice(n,n+1048576)),u=new Uint8Array(bin.length);for(let q=0;q<bin.length;q++)u[q]=bin.charCodeAt(q);parts.push(u)}
+ return new Blob(parts,{type});
+}
+/* le projet garde des numéros, les photos et vidéos restent en binaire à côté */
 async function project(){
- const P=pages.map(p=>p.map(i=>({...i}))),C=clips.map(c=>({...c,own:c.own&&{...c.own}})),S={};
- for(const o of [...P.flat(),...C.map(c=>c.own).filter(Boolean)])o.src=await asData(o.src);
- for(const c of C)if(c.snd)S[c.snd]={...sounds[c.snd],src:await asData(sounds[c.snd].src)};
- let O=null;if(other){O={...other,pages:other.pages.map(p=>p.map(i=>({...i}))),clips:other.clips.map(c=>({...c,own:c.own&&{...c.own}}))};
-  for(const o of [...O.pages.flat(),...O.clips.map(c=>c.own).filter(Boolean)])o.src=await asData(o.src);for(const c of O.clips)if(c.snd)S[c.snd]={...sounds[c.snd],src:await asData(sounds[c.snd].src)}}
- return{other:O,pages:P,clips:C,tk,magnet,sounds:S,removed,uid,m:mset};
+ const media=[],map=new Map();
+ const ref=src=>{if(!src||!/^(blob|data):/.test(src))return src;if(!map.has(src)){const b=src.startsWith('blob:')?BLOBS.get(src):dataToBlob(src);if(!b)throw new Error('un média est introuvable, réimporte-le');map.set(src,media.push(b)-1)}return'@m'+map.get(src)};
+ const copy=v=>Array.isArray(v)?v.map(copy):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,k==='src'||k==='poster'?ref(x):copy(x)])):v;
+ const used=new Set([...clips,...(other?.clips||[])].map(c=>String(c.snd))),S=Object.fromEntries(Object.entries(sounds).filter(([k])=>used.has(k)));
+ return{data:copy({other,pages,clips,tk,magnet,sounds:S,removed,uid,m:mset}),media};
+}
+function packAlbum({data,media}){
+ const meta=new TextEncoder().encode(JSON.stringify({data,media:media.map(b=>({size:b.size,type:b.type}))}));
+ return new Blob(['ALBUM1\n'+meta.length+'\n',meta,...media],{type:'application/octet-stream'});
+}
+function hydrate(data,media){
+ const urls=media.map(urlFor),walk=v=>{if(v&&typeof v==='object')for(const[k,x]of Object.entries(v)){if((k==='src'||k==='poster')&&typeof x==='string'&&x.startsWith('@m'))v[k]=urls[+x.slice(2)];else walk(x)}};
+ walk(data);return openData(data);
+}
+async function openFile(f){
+ const head=await f.slice(0,40).text();
+ if(!head.startsWith('ALBUM1'))return openData(JSON.parse(await f.text()));
+ const len=+head.split('\n')[1];let at=7+String(len).length+1;const meta=JSON.parse(await f.slice(at,at+len).text());at+=len;const media=[];
+ for(const m of meta.media){media.push(new Blob([await f.slice(at,at+m.size).arrayBuffer()],{type:m.type}));at+=m.size}
+ return hydrate(meta.data,media);
 }
 const download=(name,text,type)=>{const a=el('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()};
 function offer(name,text,type){
@@ -1440,29 +1495,44 @@ function offer(name,text,type){
  if(navigator.canShare?.({files:[file]}))b('Envoyer',()=>navigator.share({files:[file]}).catch(()=>{p.textContent='Envoi refusé par le téléphone.';b('OK',()=>p.hidden=true)}));
  b('Fermer',()=>p.hidden=true);
 }
-function fail(t,err){const p=$('pop');p.hidden=false;p.textContent=t+' : '+(err?.message||err);const x=el('button','',p);x.textContent='OK';x.onclick=()=>p.hidden=true}
+const LOG=[];
+const note_=(where,e)=>{LOG.push(new Date().toLocaleTimeString()+' '+where+' : '+(e?.name||'')+' '+(e?.message||e));if(LOG.length>30)LOG.shift()};
+addEventListener('error',e=>note_('Erreur',e.error||e.message));addEventListener('unhandledrejection',e=>note_('Erreur',e.reason));
+const HELP={ins:['Photos / vidéos : ajoute sur la page affichée (ou sur le parchemin).','Texte : posé au centre de la zone visible. Double toucher pour le modifier.'],
+ page:['Nouvelle / Disposition : choisis un modèle de page.','Parchemin : « Dimensions » règle le nombre de feuilles, puis « Valider ».','Deux doigts zooment, un doigt déplace.'],
+ mod:['Un doigt déplace, deux doigts zooment et tournent. Les coins redimensionnent.','Cadre : modifie le cadre. Photo : déplace l’image dans le cadre.','Ordre ouvre les calques, où l’on groupe et ordonne.'],
+ mon:['Timeline : glisse pour te déplacer. Maintiens un clip pour le déplacer. Maintiens la languette de couleur pour déplacer la piste.','Un clip touché est sélectionné : ses outils sont en haut, « ⚙ Réglages » règle son affichage et son ancrage.','◆ Clé : sur le fichier sélectionné, sinon sur la caméra. Touche le fond pour désélectionner.','Scinder coupe au trait rouge et garde les deux morceaux.']};
+$('help').onclick=()=>{const{p,b}=popup('Aide');for(const h of HELP[tab]||[])el('small','',p).textContent='• '+h;
+ el('small','',p).textContent='Enregistrer garde le projet dans l’application ; « Exporter un fichier de secours » crée un .album à conserver. Avec beaucoup de vidéos, la mémoire du téléphone peut manquer.';
+ const size_=[...BLOBS.values()].reduce((a,q)=>a+q.size,0);
+ const report=['Version V17',navigator.userAgent,'Onglet '+tab+', mode '+mset.book+' / '+mset.show,'Pages '+pages.length+', éléments '+all().length+', clips '+clips.length,'Médias en mémoire '+(size_/1e6).toFixed(0)+' Mo',...(LOG.length?LOG:['Aucune erreur notée'])].join('\n');
+ const r=el('textarea','',p);r.value=report;r.rows=4;r.readOnly=true;
+ const c=b('📋 Copier le rapport',async()=>{try{await navigator.clipboard.writeText(report)}catch(e){r.select();document.execCommand('copy')}c.textContent='Copié ✓'});b('Fermer',()=>p.hidden=true,'main')};
+function fail(t,err){note_(t,err);const p=$('pop');p.hidden=false;p.textContent=t+' : '+(err?.message||err);const x=el('button','',p);x.textContent='OK';x.onclick=()=>p.hidden=true}
 let projName=null,fileH=null;
 function idb(mode,fn){return new Promise((ok,ko)=>{const r=indexedDB.open('album-photo',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onerror=()=>ko(r.error);r.onsuccess=()=>{const tx=r.result.transaction('p',mode),q=fn(tx.objectStore('p'));tx.oncomplete=()=>{ok(q.result);r.result.close()};tx.onerror=tx.onabort=()=>ko(tx.error)}})}
 async function writeProject(name){
  const p=$('pop');p.hidden=false;p.textContent='Enregistrement…';
- try{const data=JSON.stringify(await project());let where=[];
-  try{await idb('readwrite',o=>o.put(data,name));where.push('dans l’application')}catch(e){if(!fileH){download(name+'.json',data,'application/json');where.push('en fichier téléchargé (mémoire du navigateur pleine ou bloquée)')}}
-  if(fileH){const w=await fileH.createWritable();await w.write(data);await w.close();where.push('dans '+fileH.name)}
+ try{const pr=await project(),where=[];
+  try{await idb('readwrite',o=>o.put(pr,name));where.push('dans l’application')}catch(e){note_('Mémoire du navigateur',e);if(!fileH){download(name+'.album',packAlbum(pr),'application/octet-stream');where.push('en fichier téléchargé (mémoire du navigateur pleine ou bloquée)')}}
+  if(fileH){const w=await fileH.createWritable();await w.write(packAlbum(pr));await w.close();where.push('dans '+fileH.name)}
   projName=name;p.textContent='✓ « '+name+' » enregistré '+where.join(' et ');setTimeout(()=>{if(p.textContent.startsWith('✓'))p.hidden=true},2200);
  }catch(e){fail('Sauvegarde impossible',e)}
 }
 function saveAs(){
  const{p,b}=popup('Enregistrer sous');const n=el('input','',p);n.value=projName||'Mon album';
- b('Enregistrer',async()=>{const name=n.value.trim();if(!name)return;fileH=null;if(window.showSaveFilePicker){try{fileH=await showSaveFilePicker({suggestedName:name+'.json'})}catch(e){if(e.name==='AbortError')return}}writeProject(name)},'main');
- b('Exporter un fichier de secours',async()=>{try{download((n.value||'album')+'.json',JSON.stringify(await project()),'application/json')}catch(e){fail('Export impossible',e)}});b('Annuler',()=>p.hidden=true);
+ b('Enregistrer',async()=>{const name=n.value.trim();if(!name)return;fileH=null;if(window.showSaveFilePicker){try{fileH=await showSaveFilePicker({suggestedName:name+'.album'})}catch(e){if(e.name==='AbortError')return}}writeProject(name)},'main');
+ b('Exporter un fichier de secours',async()=>{try{download((n.value||'album')+'.album',packAlbum(await project()),'application/octet-stream')}catch(e){fail('Export impossible',e)}});b('Annuler',()=>p.hidden=true);
 }
 $('save').onclick=()=>{const{p,b}=popup(projName?'Projet « '+projName+' »':'Projet');
  b('💾 Enregistrer',()=>projName?writeProject(projName):saveAs(),'main');b('Enregistrer sous…',saveAs);b('Fermer',()=>p.hidden=true)};
 $('share').onclick=async()=>{
  const p=$('pop');p.hidden=false;p.textContent='Préparation du fichier…';
  try{
-  const data=JSON.stringify(await project()).replace(/</g,'\\u003c'),open='<scr'+'ipt>',close='</scr'+'ipt>';
-  offer('album-a-partager.html',SOURCE.replace('</head>',()=>open+'window.ALBUM='+data+close+'</head>').replace('<body>',()=>'<body><p id="nojs" style="padding:20px;font-size:18px">Pour voir l’album, ouvre ce fichier avec Chrome, Safari, Edge ou Firefox.</p>'),'text/html');
+  const{data,media}=await project(),open='<scr'+'ipt',close='</scr'+'ipt>',cut=SOURCE.indexOf('</head>'),parts=[SOURCE.slice(0,cut)];
+  for(let n=0;n<media.length;n++){p.textContent='Préparation du fichier… '+(n+1)+' / '+media.length;const d=await read(media[n]);parts.push(open+' type="application/x-media" data-type="'+media[n].type+'">',d.slice(d.indexOf(',')+1),close)}
+  parts.push(open+'>window.ALBUM='+JSON.stringify(data).replace(/</g,'\\u003c')+close,SOURCE.slice(cut).replace('<body>',()=>'<body><p id="nojs" style="padding:20px;font-size:18px">Pour voir l’album, ouvre ce fichier avec Chrome, Safari, Edge ou Firefox.</p>'));
+  offer('album-a-partager.html',new Blob(parts,{type:'text/html'}),'text/html');
  }catch(e){fail('Partage impossible',e)}
 };
 const toBlob=async src=>{if(!src?.startsWith('data:'))return src;const[h,d]=src.split(','),bin=atob(d),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return urlFor(new Blob([u],{type:h.slice(5).split(';')[0]}))};
@@ -1477,10 +1547,10 @@ async function openData(d){
 }
 $('open').onclick=async()=>{const{p,b}=popup('Ouvrir');b('📂 Depuis un fichier',()=>{p.hidden=true;$('proj').click()},'main');
  let names=[];try{names=await idb('readonly',o=>o.getAllKeys())}catch(e){}
- for(const n of names){b('📖 '+n,async()=>{p.textContent='Ouverture…';try{stop();await openData(JSON.parse(await idb('readonly',o=>o.get(n))));projName=n;fileH=null;p.hidden=true}catch(e){fail('Ouverture impossible',e)}});
+ for(const n of names){b('📖 '+n,async()=>{p.textContent='Ouverture…';try{stop();const rec=await idb('readonly',o=>o.get(n));if(typeof rec==='string')await openData(JSON.parse(rec));else await hydrate(structuredClone(rec.data),rec.media);projName=n;fileH=null;p.hidden=true}catch(e){fail('Ouverture impossible',e)}});
   const d=b('🗑',async()=>{if(d.textContent==='🗑'){d.textContent='Confirmer';return}await idb('readwrite',o=>o.delete(n));$('open').click()})}
  b('Fermer',()=>p.hidden=true)};
-$('proj').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){stop();try{await openData(JSON.parse(await f.text()));projName=f.name.replace(/\.json$/i,'');fileH=null}catch(err){fail('Ouverture impossible (choisis un fichier album.json)',err)}}};
+$('proj').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){stop();try{await openFile(f);projName=f.name.replace(/\.(json|album)$/i,'');fileH=null}catch(err){fail('Ouverture impossible (choisis un fichier .album)',err)}}};
 $('prt').onclick=()=>{if(tab==='mon')setTab('mod');sel=null;printing=true;render();const tl=tiles()||[PW(),H()];const c=el('style','',document.head);const known={'210x297':'A4 portrait','297x210':'A4 landscape','297x420':'A3 portrait','420x297':'A3 landscape'}[Math.round(tl[0])+'x'+Math.round(tl[1])];document.querySelectorAll('style.pg').forEach(x=>x!==c&&x.remove());c.className='pg';c.textContent='@page{size:'+(known||tl[0]+'mm '+tl[1]+'mm')+';margin:0}';setTimeout(()=>{print()},300)};
 onafterprint=()=>{printing=false;render()};
 const TILE={a4:[210,297],a4l:[297,210],a3:[297,420],a3l:[420,297]};
@@ -1519,6 +1589,6 @@ if(window.ALBUM){
  }
  $('valbum').onclick=album;$('vfilm').onclick=film;
  $('vprev').onclick=()=>{if(mset.book==='parch'){if(!$('pages').firstChild)album();return showView(viewK-1)}cp=Math.max(0,cp-1);album()};$('vnext').onclick=()=>{if(mset.book==='parch'){if(!$('pages').firstChild)album();return showView(viewK+1)}cp=Math.min(pages.length-1,cp+1);album()};
- openData(window.ALBUM).then(()=>{timeline();album()});
+ hydrate(window.ALBUM,[...document.querySelectorAll('script[type="application/x-media"]')].map(q=>dataToBlob('data:'+q.dataset.type+';base64,'+q.textContent))).then(()=>{timeline();album()});
 }
 </script></body></html>
